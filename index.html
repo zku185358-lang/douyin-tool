@@ -155,8 +155,8 @@ function render(data) {
         </span>
       </label>`).join('');
     html += `
-      <button class="primary" id="dlBtn" type="button">第一步：下载视频</button>
-      <button class="primary" id="saveBtn" type="button" hidden>第二步：存到相册</button>
+      <button class="primary" id="dlBtn" type="button">保存到相册</button>
+      <button class="primary" id="saveBtn" type="button" hidden>再点一次存到相册</button>
       <div class="row">
         <button class="ghost" id="copyBtn" type="button">复制直链</button>
         <button class="ghost" id="openBtn" type="button">打开直链长按保存</button>
@@ -177,7 +177,7 @@ function render(data) {
     document.querySelectorAll('input[name=quality]').forEach((r) => r.onchange = () => {
       downloadedFile = null;
       $('saveBtn').hidden = true;
-      $('dlBtn').textContent = '第一步：下载视频';
+      $('dlBtn').textContent = '保存到相册';
       resultEl.querySelector('video.preview').src = proxyUrl(selected().url);
     });
     $('dlBtn').onclick = async () => {
@@ -187,11 +187,12 @@ function render(data) {
       try {
         downloadedFile = await downloadAsFile(proxyUrl(q.url), 'douyin-' + Date.now() + '.mp4', 'video/mp4',
           (got, total) => { $('saveStatus').textContent = '正在下载…' + fmtSize(got) + (total ? ' / ' + fmtSize(total) : ''); });
-        $('saveStatus').textContent = '下载好了，点第二步，在菜单里选「存储视频」。';
+        $('saveStatus').textContent = '下载好了，正在打开保存菜单…';
+        await shareFile(downloadedFile, $('saveStatus'));
         $('saveBtn').hidden = false;
-        $('dlBtn').textContent = '已下载';
-      } catch {
-        $('saveStatus').textContent = '直接下载被拦了。点「打开直链长按保存」，在播放页长按存到相册。';
+        $('dlBtn').textContent = '重新下载';
+      } catch (e) {
+        $('saveStatus').textContent = '下载失败：' + (e.message || '再试一次');
       } finally { $('dlBtn').disabled = false; }
     };
     $('saveBtn').onclick = () => shareFile(downloadedFile, $('saveStatus'));
@@ -215,6 +216,10 @@ function render(data) {
 async function downloadAsFile(url, name, type, onProgress) {
   const resp = await fetch(url);
   if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
+  if ((resp.headers.get('content-type') || '').includes('application/json')) {
+    const err = await resp.json().catch(() => null);
+    throw new Error((err && err.error) || '后端还没更新，先把新代码包传到阿里云并部署。');
+  }
   const total = Number(resp.headers.get('content-length')) || 0;
   const reader = resp.body.getReader();
   const chunks = []; let got = 0;
