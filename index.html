@@ -116,6 +116,7 @@ let current = null, downloadedFile = null;
 $('parseBtn').onclick = async () => {
   const text = $('input').value.trim();
   if (!text) { setStatus('先把抖音分享的整段话粘进来。', true); return; }
+  if (!apiBase()) { setStatus('还没填后端地址。点开下面「后端地址设置」，把你的阿里云后端地址粘进去保存，再解析。', true); return; }
   $('parseBtn').disabled = true;
   resultEl.hidden = true; downloadedFile = null;
   setStatus('正在解析，等几秒…');
@@ -127,7 +128,7 @@ $('parseBtn').onclick = async () => {
     });
     const data = await resp.json().catch(() => null);
     if (!data) throw new Error('后端没返回正常结果（HTTP ' + resp.status + '）。检查后端地址填对没有，截图发我。');
-    if (!data.ok) { setStatus(data.error + (data.code ? '\n错误码：' + data.code : ''), true); return; }
+    if (!data.ok) { setStatus((data.error || '解析失败，再试一次。') + (data.code ? '\n错误码：' + data.code : ''), true); return; }
     current = data;
     render(data);
     setStatus('解析成功，选好画质点保存。');
