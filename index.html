@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>抖音下载工具</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f6f7; --card:#fff; --text:#16181d; --muted:#6b7280; --accent:#fe2c55; --border:#e5e7eb; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#101114; --card:#1b1d21; --text:#f3f4f6; --muted:#9ca3af; --border:#2c2f36; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:560px; margin:0 auto; padding:20px 16px 48px; }
+  h1 { font-size:24px; margin:8px 0 4px; }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 18px; line-height:1.6; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:16px; margin-bottom:16px; }
+  textarea { width:100%; min-height:96px; font-size:16px; padding:12px; border:1px solid var(--border); border-radius:12px; background:transparent; color:var(--text); resize:vertical; }
+  button { font-size:17px; border:0; border-radius:12px; padding:14px 18px; cursor:pointer; }
+  .primary { background:var(--accent); color:#fff; width:100%; font-weight:600; margin-top:12px; }
+  .primary:disabled { opacity:.55; }
+  .ghost { background:transparent; color:var(--text); border:1px solid var(--border); width:100%; margin-top:10px; }
+  .row { display:flex; gap:10px; } .row > button { flex:1; }
+  .status { font-size:15px; line-height:1.6; margin-top:12px; white-space:pre-wrap; }
+  .error { color:#dc2626; }
+  img.cover, video.preview { width:100%; border-radius:12px; display:block; background:#000; }
+  .title { font-size:17px; font-weight:600; margin:12px 0 4px; line-height:1.5; word-break:break-all; }
+  .meta { color:var(--muted); font-size:14px; }
+  .quality { display:flex; align-items:center; gap:10px; border:1px solid var(--border); border-radius:12px; padding:12px; margin-top:10px; cursor:pointer; }
+  .quality input { width:20px; height:20px; accent-color:var(--accent); }
+  .quality .grow { flex:1; }
+  .quality .note { color:var(--muted); font-size:13px; margin-top:2px; line-height:1.5; }
+  .badge { background:var(--accent); color:#fff; font-size:12px; border-radius:999px; padding:2px 8px; margin-left:6px; vertical-align:2px; }
+  .gallery { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .gallery figure { margin:0; }
+  .gallery img { width:100%; border-radius:10px; display:block; }
+  .gallery button { width:100%; margin-top:6px; padding:10px; font-size:15px; background:transparent; color:var(--text); border:1px solid var(--border); }
+  details { color:var(--muted); font-size:14px; line-height:1.7; }
+  details input { width:100%; font-size:15px; padding:10px; border:1px solid var(--border); border-radius:10px; background:transparent; color:var(--text); margin-top:8px; }
+  footer { color:var(--muted); font-size:13px; line-height:1.7; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>抖音下载工具</h1>
+  <p class="sub">自己用的，没广告。抖音里点「分享 → 复制链接」，把整段话粘进来就行。只下公开视频，下载自己有权保存的内容。</p>
+
+  <section class="card">
+    <textarea id="input" placeholder="把抖音分享的整段话粘到这里"></textarea>
+    <div class="row">
+      <button class="ghost" id="pasteBtn" type="button">粘贴</button>
+      <button class="ghost" id="clearBtn" type="button">清空</button>
+    </div>
+    <button class="primary" id="parseBtn" type="button">解析</button>
+    <div class="status" id="status"></div>
+  </section>
+
+  <section class="card" id="result" hidden></section>
+
+  <section class="card">
+    <details>
+      <summary>后端地址设置（第一次用要填）</summary>
+      <p>把你自己部署的解析后端地址填进来，例如阿里云函数计算的公网地址（以 /api/parse 结尾，或只填域名也可以）。只存在你这台手机的浏览器里。如果这个页面和后端部署在同一个站点（比如 EdgeOne），这里留空就行。</p>
+      <input id="apiBase" placeholder="https://xxxx.cn-beijing.fcapp.run/api/parse" autocomplete="off">
+      <button class="ghost" id="saveApiBtn" type="button">保存后端地址</button>
+    </details>
+  </section>
+
+  <footer>不保存你粘贴的链接和下载记录 · 不用登录抖音<br>直链过一会儿会过期，过期了重新解析一次就行</footer>
+</main>
+
+<script>
+// ===== 配置：也可以直接把后端地址写死在这里，部署到 GitHub Pages 时改这一行 =====
+const API_BASE_IN_CODE = ""; // 例如 "https://xxxx.cn-beijing.fcapp.run/api/parse"
+const $ = (id) => document.getElementById(id);
+const statusEl = $('status'), resultEl = $('result');
+
+function apiUrl() {
+  const saved = (localStorage.getItem('dy_api_base') || '').trim();
+  let base = saved || API_BASE_IN_CODE;
+  if (!base) return '/api/parse'; // 和后端同站部署时走同源
+  base = base.replace(/\/+$/, '');
+  return base.endsWith('/api/parse') ? base : base + '/api/parse';
+}
+$('apiBase').value = localStorage.getItem('dy_api_base') || API_BASE_IN_CODE;
+$('saveApiBtn').onclick = () => {
+  localStorage.setItem('dy_api_base', $('apiBase').value.trim());
+  setStatus('后端地址存好了。');
+};
+$('clearBtn').onclick = () => { $('input').value = ''; resultEl.hidden = true; setStatus(''); };
+$('pasteBtn').onclick = async () => {
+  try { $('input').value = await navigator.clipboard.readText(); }
+  catch { $('input').focus(); setStatus('浏览器不让自动粘贴，长按输入框手动粘贴一下。'); }
+};
+function setStatus(msg, isError) {
+  statusEl.textContent = msg || '';
+  statusEl.className = 'status' + (isError ? ' error' : '');
+}
+function fmtSize(n) {
+  if (!n) return '大小未知';
+  return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB';
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+let current = null, downloadedFile = null;
+
+$('parseBtn').onclick = async () => {
+  const text = $('input').value.trim();
+  if (!text) { setStatus('先把抖音分享的整段话粘进来。', true); return; }
+  $('parseBtn').disabled = true;
+  resultEl.hidden = true; downloadedFile = null;
+  setStatus('正在解析，等几秒…');
+  try {
+    const resp = await fetch(apiUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    const data = await resp.json().catch(() => null);
+    if (!data) throw new Error('后端没返回正常结果（HTTP ' + resp.status + '）。检查后端地址填对没有，截图发我。');
+    if (!data.ok) { setStatus(data.error + (data.code ? '\n错误码：' + data.code : ''), true); return; }
+    current = data;
+    render(data);
+    setStatus('解析成功，选好画质点保存。');
+  } catch (e) {
+    setStatus('联系不上解析后端。检查后端地址和网络，再试一次。\n' + (e.message || e), true);
+  } finally {
+    $('parseBtn').disabled = false;
+  }
+};
+
+function render(data) {
+  let html = '';
+  if (data.cover) html += `<img class="cover" src="${esc(data.cover)}" alt="">`;
+  html += `<div class="title">${esc(data.title || '（无标题）')}</div>`;
+  html += `<div class="meta">作者：${esc(data.author || '未知')}${data.durationSec ? ' · 约' + data.durationSec + '秒' : ''}</div>`;
+
+  if (data.kind === 'video') {
+    const def = data.qualities.find((q) => q.isHighest) || data.qualities[0];
+    html += `<video class="preview" style="margin-top:12px" controls playsinline preload="metadata" src="${esc(def.url)}"></video>`;
+    html += data.qualities.map((q, i) => `
+      <label class="quality">
+        <input type="radio" name="quality" value="${i}" ${q === def ? 'checked' : ''}>
+        <span class="grow"><strong>${esc(q.label)}</strong>${q.isHighest ? '<span class="badge">最高画质</span>' : ''}
+          <div class="note">${q.width && q.height ? q.width + '×' + q.height + ' · ' : ''}${fmtSize(q.sizeBytes)} · ${esc(q.codec || '')}${q.note ? '<br>' + esc(q.note) : ''}</div>
+        </span>
+      </label>`).join('');
+    html += `
+      <button class="primary" id="dlBtn" type="button">第一步：下载视频</button>
+      <button class="primary" id="saveBtn" type="button" hidden>第二步：存到相册</button>
+      <div class="row">
+        <button class="ghost" id="copyBtn" type="button">复制直链</button>
+        <button class="ghost" id="openBtn" type="button">打开直链长按保存</button>
+      </div>
+      <div class="status" id="saveStatus"></div>`;
+  } else {
+    html += '<div class="gallery">' + data.images.map((img, i) => `
+      <figure><img src="${esc(img.url)}" alt="">
+        <button type="button" data-save-img="${i}">保存这张</button>
+        ${img.liveUrl ? `<button type="button" data-save-live="${i}">保存实况视频</button>` : ''}
+      </figure>`).join('') + '</div><div class="status" id="saveStatus"></div>';
+  }
+  resultEl.innerHTML = html;
+  resultEl.hidden = false;
+
+  if (data.kind === 'video') {
+    const selected = () => data.qualities[Number(document.querySelector('input[name=quality]:checked').value)];
+    document.querySelectorAll('input[name=quality]').forEach((r) => r.onchange = () => {
+      downloadedFile = null;
+      $('saveBtn').hidden = true;
+      $('dlBtn').textContent = '第一步：下载视频';
+      resultEl.querySelector('video.preview').src = selected().url;
+    });
+    $('dlBtn').onclick = async () => {
+      const q = selected();
+      $('dlBtn').disabled = true;
+      $('saveStatus').textContent = '正在下载到手机…';
+      try {
+        downloadedFile = await downloadAsFile(q.url, 'douyin-' + Date.now() + '.mp4', 'video/mp4',
+          (got, total) => { $('saveStatus').textContent = '正在下载…' + fmtSize(got) + (total ? ' / ' + fmtSize(total) : ''); });
+        $('saveStatus').textContent = '下载好了，点第二步，在菜单里选「存储视频」。';
+        $('saveBtn').hidden = false;
+        $('dlBtn').textContent = '已下载';
+      } catch {
+        $('saveStatus').textContent = '直接下载被拦了。点「打开直链长按保存」，在播放页长按存到相册。';
+      } finally { $('dlBtn').disabled = false; }
+    };
+    $('saveBtn').onclick = () => shareFile(downloadedFile, $('saveStatus'));
+    $('copyBtn').onclick = async () => {
+      try { await navigator.clipboard.writeText(selected().url); $('saveStatus').textContent = '直链复制好了。'; }
+      catch { $('saveStatus').textContent = '复制失败，长按直链手动复制：' + selected().url; }
+    };
+    $('openBtn').onclick = () => window.open(selected().url, '_blank');
+  } else {
+    resultEl.querySelectorAll('[data-save-img]').forEach((b) => b.onclick = async () => {
+      const img = data.images[Number(b.dataset.saveImg)];
+      await saveUrl(img.url, 'douyin-' + Date.now() + '.jpg', 'image/jpeg', $('saveStatus'));
+    });
+    resultEl.querySelectorAll('[data-save-live]').forEach((b) => b.onclick = async () => {
+      const img = data.images[Number(b.dataset.saveLive)];
+      await saveUrl(img.liveUrl, 'douyin-live-' + Date.now() + '.mp4', 'video/mp4', $('saveStatus'));
+    });
+  }
+}
+
+async function downloadAsFile(url, name, type, onProgress) {
+  const resp = await fetch(url);
+  if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
+  const total = Number(resp.headers.get('content-length')) || 0;
+  const reader = resp.body.getReader();
+  const chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    if (onProgress) onProgress(got, total);
+  }
+  return new File(chunks, name, { type });
+}
+
+async function shareFile(file, statusNode) {
+  if (!file) return;
+  // iOS Safari：必须在用户点按的当下调分享菜单，所以保存拆成第二步单独点
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); statusNode.textContent = '在菜单里选「存储视频/存储图像」就进相册了。'; return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  statusNode.textContent = '已开始下载，去 Safari 下载列表或「文件」里找，再存到相册。';
+}
+
+async function saveUrl(url, name, type, statusNode) {
+  statusNode.textContent = '正在下载…';
+  try {
+    const file = await downloadAsFile(url, name, type);
+    statusNode.textContent = '下载好了，正在打开保存菜单…';
+    await shareFile(file, statusNode);
+  } catch {
+    statusNode.textContent = '直接下载被拦了，长按图片保存，或者打开直链保存：' + url;
+  }
+}
+</script>
+</body>
+</html>
