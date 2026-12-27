@@ -185,7 +185,7 @@ function render(data) {
       $('dlBtn').disabled = true;
       $('saveStatus').textContent = '正在下载到手机…';
       try {
-        downloadedFile = await downloadAsFile(proxyUrl(q.url), 'douyin-' + Date.now() + '.mp4', 'video/mp4',
+        downloadedFile = await downloadAsFile(q.url, 'douyin-' + Date.now() + '.mp4', 'video/mp4',
           (got, total) => { $('saveStatus').textContent = '正在下载…' + fmtSize(got) + (total ? ' / ' + fmtSize(total) : ''); });
         $('saveStatus').textContent = '下载好了，正在打开保存菜单…';
         await shareFile(downloadedFile, $('saveStatus'));
@@ -204,17 +204,21 @@ function render(data) {
   } else {
     resultEl.querySelectorAll('[data-save-img]').forEach((b) => b.onclick = async () => {
       const img = data.images[Number(b.dataset.saveImg)];
-      await saveUrl(proxyUrl(img.url), 'douyin-' + Date.now() + '.jpg', 'image/jpeg', $('saveStatus'));
+      await saveUrl(img.url, 'douyin-' + Date.now() + '.jpg', 'image/jpeg', $('saveStatus'));
     });
     resultEl.querySelectorAll('[data-save-live]').forEach((b) => b.onclick = async () => {
       const img = data.images[Number(b.dataset.saveLive)];
-      await saveUrl(proxyUrl(img.liveUrl), 'douyin-live-' + Date.now() + '.mp4', 'video/mp4', $('saveStatus'));
+      await saveUrl(img.liveUrl, 'douyin-live-' + Date.now() + '.mp4', 'video/mp4', $('saveStatus'));
     });
   }
 }
 
 async function downloadAsFile(url, name, type, onProgress) {
-  const resp = await fetch(url);
+  const resp = await fetch(apiBase() + '/api/download', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url }),
+  });
   if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
   if ((resp.headers.get('content-type') || '').includes('application/json')) {
     const err = await resp.json().catch(() => null);
