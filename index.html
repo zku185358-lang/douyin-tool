@@ -45,11 +45,11 @@
 
   <section class="card">
     <textarea id="input" placeholder="把抖音分享的整段话粘到这里"></textarea>
+    <button class="primary" id="pasteBtn" type="button">一键粘贴并解析</button>
     <div class="row">
-      <button class="ghost" id="pasteBtn" type="button">粘贴</button>
+      <button class="ghost" id="parseBtn" type="button">解析（手动粘贴后点）</button>
       <button class="ghost" id="clearBtn" type="button">清空</button>
     </div>
-    <button class="primary" id="parseBtn" type="button">解析</button>
     <div class="status" id="status"></div>
   </section>
 
@@ -87,8 +87,12 @@ $('saveApiBtn').onclick = () => {
 };
 $('clearBtn').onclick = () => { $('input').value = ''; resultEl.hidden = true; setStatus(''); };
 $('pasteBtn').onclick = async () => {
-  try { $('input').value = await navigator.clipboard.readText(); }
-  catch { $('input').focus(); setStatus('浏览器不让自动粘贴，长按输入框手动粘贴一下。'); }
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text || !text.trim()) { setStatus('剪贴板是空的，先去抖音里复制链接，再回来点这个按钮。', true); return; }
+    $('input').value = text;
+    $('parseBtn').click();
+  } catch { $('input').focus(); setStatus('浏览器不让自动粘贴，长按输入框手动粘贴，再点解析。', true); }
 };
 function setStatus(msg, isError) {
   statusEl.textContent = msg || '';
