@@ -146,7 +146,6 @@ function render(data) {
 
   if (data.kind === 'video') {
     const def = data.qualities.find((q) => q.isHighest) || data.qualities[0];
-    html += `<video class="preview" style="margin-top:12px" controls playsinline preload="metadata" src="${esc(proxyUrl(def.url))}"></video>`;
     html += data.qualities.map((q, i) => `
       <label class="quality">
         <input type="radio" name="quality" value="${i}" ${q === def ? 'checked' : ''}>
@@ -178,7 +177,6 @@ function render(data) {
       downloadedFile = null;
       $('saveBtn').hidden = true;
       $('dlBtn').textContent = '保存到相册';
-      resultEl.querySelector('video.preview').src = proxyUrl(selected().url);
     });
     $('dlBtn').onclick = async () => {
       const q = selected();
